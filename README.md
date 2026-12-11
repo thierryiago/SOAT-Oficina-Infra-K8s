@@ -2,7 +2,7 @@
 
 Tech Challenge SOAT Fase 3. Terraform da rede (VPC e subnets), das roles IAM e do cluster EKS da Oficina. O API Gateway entra na INFRA-4.
 
-Este repositório publica no state `infra-k8s/terraform.tfstate` os outputs consumidos pelos repositórios de banco (`SOAT-Oficina-Infra-DB`), da Lambda (`SOAT-Oficina-Lambda-Auth`) e da aplicação. Por enquanto, tudo roda no **LocalStack**. A escolha de provedor (LocalStack ou AWS Academy) chega na INFRA-2.
+Este repositório publica no state `infra-k8s/terraform.tfstate` os outputs consumidos pelos repositórios de banco (`SOAT-Oficina-Infra-DB`), da Lambda (`SOAT-Oficina-Lambda-Auth`) e da aplicação. O mesmo Terraform roda no **LocalStack** (padrão) ou na **AWS Academy**, conforme a variável `cloud_provider` (veja [Provedor](#provedor)).
 
 > README mínimo da INFRA-1. A versão completa é a INFRA-7.
 
@@ -25,12 +25,31 @@ docker run -d --name localstack -p 4566:4566 -p 4510-4559:4510-4559 -e LOCALSTAC
 | `bootstrap/` | Bucket S3 versionado do state remoto, compartilhado pelos repositórios. O state dele é local e não é versionado. |
 | `backend/localstack.s3.tfbackend` | Backend parcial: bucket `oficina-tfstate-local`, key `infra-k8s/terraform.tfstate` e `use_lockfile = true` |
 | `network.tf` | VPC, subnets públicas e privadas, internet gateway, rotas e security group do cluster |
-| `iam.tf` | Roles do cluster EKS e do node group |
+| `iam.tf` | Roles do cluster EKS e do node group (criadas no LocalStack; `LabRole` na AWS) |
 | `eks.tf` | Cluster EKS e node group |
 | `outputs.tf` | Contrato consumido pelos outros repositórios |
 | `scripts/kubeconfig.ps1` | Gera o kubeconfig do cluster k3d do LocalStack |
 
+## Provedor
+
+A variável `cloud_provider`, no `terraform.tfvars`, escolhe o destino. O `terraform.tfvars.example` traz os dois cenários.
+
+| | `localstack` (padrão) | `aws` (Learner Lab) |
+|---|---|---|
+| Credenciais | `test`/`test`, fixas no provider | Do Learner Lab, pelo ambiente |
+| Endpoints | `localstack_endpoint` | Os da AWS |
+| IAM | Roles criadas pelo Terraform | `LabRole` existente (o lab não permite criar roles) |
+| Backend do state | `backend/localstack.s3.tfbackend` | Pendente na INFRA-8 |
+
+As diferenças ficam em `providers.tf` e `iam.tf`. Os demais arquivos valem para os dois provedores, inclusive a versão do Kubernetes, que precisa ter suporte padrão na AWS e ser aceita pelo LocalStack.
+
+**Credenciais da AWS:** inicie o Learner Lab, abra **AWS Details > AWS CLI** e cole o bloco em `~/.aws/credentials` (perfil `default`), ou exporte `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`. Elas mudam a cada sessão do lab. Nunca as coloque em arquivos do repositório.
+
+**Um state por provedor:** não troque `cloud_provider` sobre um state já aplicado no outro provedor.
+
 ## Ordem de execução
+
+Os passos abaixo são os do LocalStack.
 
 1. **Bootstrap** (uma vez por LocalStack): cria o bucket usado por este repositório, pelo banco e pela Lambda.
 
@@ -83,7 +102,7 @@ Os consumidores leem estes outputs via `terraform_remote_state` (backend `s3`, k
 | `cluster_endpoint` | Endpoint da API do cluster | Providers `kubernetes`/`helm` |
 | `aws_region` | Região | Scripts e CD |
 | `environment` | Ambiente | Scripts e CD |
-| `localstack_endpoint` | Endpoint do LocalStack | Scripts e CD |
+| `localstack_endpoint` | Endpoint do LocalStack (`null` na AWS) | Scripts e CD |
 
 > `cluster_security_group_id` ainda exporta o SG adicional da Fase 2. Na AWS real, os nodes do managed node group recebem o SG gerenciado pelo EKS. A troca é feita na INFRA-9.
 
