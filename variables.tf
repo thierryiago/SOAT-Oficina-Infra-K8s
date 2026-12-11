@@ -1,5 +1,16 @@
+variable "cloud_provider" {
+  description = "Provedor de destino: \"localstack\" (desenvolvimento e homologação da infra) ou \"aws\" (AWS Academy)"
+  type        = string
+  default     = "localstack"
+
+  validation {
+    condition     = contains(["localstack", "aws"], var.cloud_provider)
+    error_message = "cloud_provider deve ser \"localstack\" ou \"aws\"."
+  }
+}
+
 variable "localstack_endpoint" {
-  description = "Endpoint do LocalStack"
+  description = "Endpoint do LocalStack (ignorado com cloud_provider = \"aws\")"
   type        = string
   default     = "http://localhost:4566"
 }
