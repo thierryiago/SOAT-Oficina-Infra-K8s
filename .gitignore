@@ -9,3 +9,7 @@ crash.log
 terraform.tfvars
 *.auto.tfvars
 backend/aws.s3.tfbackend
+
+# Overrides locais (ex.: backend_override.tf para validar sem o bucket do state)
+override.tf
+*_override.tf

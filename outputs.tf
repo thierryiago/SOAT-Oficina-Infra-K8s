@@ -51,6 +51,6 @@ output "environment" {
 }
 
 output "localstack_endpoint" {
-  description = "Endpoint do LocalStack"
-  value       = var.localstack_endpoint
+  description = "Endpoint do LocalStack (null com cloud_provider = \"aws\")"
+  value       = local.localstack_endpoint
 }
