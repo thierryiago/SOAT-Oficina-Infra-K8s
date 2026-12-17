@@ -1,6 +1,6 @@
 resource "aws_eks_cluster" "main" {
   name     = local.cluster_name
-  role_arn = aws_iam_role.eks_cluster.arn
+  role_arn = local.eks_cluster_role_arn
   version  = var.kubernetes_version
 
   access_config {
@@ -19,7 +19,7 @@ resource "aws_eks_cluster" "main" {
 resource "aws_eks_node_group" "main" {
   cluster_name    = aws_eks_cluster.main.name
   node_group_name = "${local.cluster_name}-nodes"
-  node_role_arn   = aws_iam_role.eks_node.arn
+  node_role_arn   = local.eks_node_role_arn
   subnet_ids      = aws_subnet.public[*].id
   instance_types  = [var.node_instance_type]
 

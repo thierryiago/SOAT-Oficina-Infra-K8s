@@ -1,5 +1,8 @@
 data "aws_availability_zones" "available" {
   state = "available"
+
+  # O EKS não cria control plane na use1-az3, e o nome (us-east-1a, b...) de cada zona varia por conta.
+  exclude_zone_ids = ["use1-az3"]
 }
 
 locals {

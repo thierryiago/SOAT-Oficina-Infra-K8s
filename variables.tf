@@ -1,5 +1,16 @@
+variable "cloud_provider" {
+  description = "Provedor de destino: \"localstack\" (desenvolvimento e homologação da infra) ou \"aws\" (AWS Academy)"
+  type        = string
+  default     = "localstack"
+
+  validation {
+    condition     = contains(["localstack", "aws"], var.cloud_provider)
+    error_message = "cloud_provider deve ser \"localstack\" ou \"aws\"."
+  }
+}
+
 variable "localstack_endpoint" {
-  description = "Endpoint do LocalStack"
+  description = "Endpoint do LocalStack (ignorado com cloud_provider = \"aws\")"
   type        = string
   default     = "http://localhost:4566"
 }
@@ -29,9 +40,9 @@ variable "vpc_cidr" {
 }
 
 variable "kubernetes_version" {
-  description = "Versão do Kubernetes do cluster EKS (a confirmar contra o LocalStack)"
+  description = "Versão do Kubernetes do cluster EKS: precisa estar no suporte padrão da AWS e ser aceita pelo LocalStack"
   type        = string
-  default     = "1.31"
+  default     = "1.36"
 }
 
 variable "node_instance_type" {
