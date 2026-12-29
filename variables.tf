@@ -61,6 +61,11 @@ variable "node_desired_size" {
   description = "Quantidade desejada de nodes"
   type        = number
   default     = 2
+
+  validation {
+    condition     = var.node_min_size <= var.node_desired_size && var.node_desired_size <= var.node_max_size
+    error_message = "Os tamanhos do node group devem seguir node_min_size <= node_desired_size <= node_max_size."
+  }
 }
 
 variable "node_max_size" {
