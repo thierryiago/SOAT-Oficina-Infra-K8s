@@ -1,0 +1,12 @@
+# Copie para bootstrap/terraform.tfvars (não versionado) e mantenha apenas um dos cenários.
+# Nunca coloque credenciais da AWS neste arquivo.
+
+# --- Cenário 1: LocalStack (workspace default) ---
+cloud_provider      = "localstack"
+localstack_endpoint = "http://localhost:4566"
+aws_region          = "us-east-1"
+
+# --- Cenário 2: AWS Academy (workspace aws: terraform workspace select -or-create aws) ---
+# As credenciais vêm das variáveis AWS_* ou de ~/.aws/credentials (AWS Details > AWS CLI, no lab).
+# cloud_provider = "aws"
+# aws_region     = "us-east-1"

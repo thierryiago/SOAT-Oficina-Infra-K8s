@@ -22,8 +22,9 @@ docker run -d --name localstack -p 4566:4566 -p 4510-4559:4510-4559 -e LOCALSTAC
 
 | Caminho | Conteúdo |
 |---|---|
-| `bootstrap/` | Bucket S3 versionado do state remoto, compartilhado pelos repositórios. O state dele é local e não é versionado. |
+| `bootstrap/` | Bucket S3 do state remoto, compartilhado pelos repositórios (veja [Bucket do state](#bucket-do-state)). O state dele é local e não vai para o Git. |
 | `backend/localstack.s3.tfbackend` | Backend parcial: bucket `oficina-tfstate-local`, key `infra-k8s/terraform.tfstate` e `use_lockfile = true` |
+| `backend/aws.s3.tfbackend.example` | O mesmo para a AWS. Copie para `backend/aws.s3.tfbackend` (não versionado) e informe o bucket |
 | `network.tf` | VPC, subnets públicas e privadas, internet gateway, rotas e security group do cluster |
 | `iam.tf` | Roles do cluster EKS e do node group (criadas no LocalStack; `LabRole` na AWS) |
 | `eks.tf` | Cluster EKS e node group |
@@ -39,17 +40,17 @@ A variável `cloud_provider`, no `terraform.tfvars`, escolhe o destino. O `terra
 | Credenciais | `test`/`test`, fixas no provider | Do Learner Lab, pelo ambiente |
 | Endpoints | `localstack_endpoint` | Os da AWS |
 | IAM | Roles criadas pelo Terraform | `LabRole` existente (o lab não permite criar roles) |
-| Backend do state | `backend/localstack.s3.tfbackend` | Pendente na INFRA-8 |
+| Backend do state | `backend/localstack.s3.tfbackend` | `backend/aws.s3.tfbackend`, a partir do `.example` |
 
-As diferenças ficam em `providers.tf` e `iam.tf`. Os demais arquivos valem para os dois provedores, inclusive a versão do Kubernetes, que precisa ter suporte padrão na AWS e ser aceita pelo LocalStack.
+As diferenças ficam em `providers.tf`, `iam.tf` e `backend/`. Os demais arquivos valem para os dois provedores, inclusive a versão do Kubernetes, que precisa ter suporte padrão na AWS e ser aceita pelo LocalStack.
 
 **Credenciais da AWS:** inicie o Learner Lab, abra **AWS Details > AWS CLI** e cole o bloco em `~/.aws/credentials` (perfil `default`), ou exporte `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`. Elas mudam a cada sessão do lab. Nunca as coloque em arquivos do repositório.
 
-**Um state por provedor:** não troque `cloud_provider` sobre um state já aplicado no outro provedor.
+**Um state por provedor:** não troque `cloud_provider` sobre um state já aplicado no outro provedor. Ao mudar de provedor na mesma pasta, rode antes o `terraform init -reconfigure` com o backend dele.
 
 ## Ordem de execução
 
-Os passos abaixo são os do LocalStack.
+### LocalStack
 
 1. **Bootstrap** (uma vez por LocalStack): cria o bucket usado por este repositório, pelo banco e pela Lambda.
 
@@ -76,7 +77,66 @@ Os passos abaixo são os do LocalStack.
 
 4. **Depois deste repositório:** aplicar o banco (`SOAT-Oficina-Infra-DB`) e, em seguida, a Lambda. Os dois leem este state.
 
-Se o container do LocalStack for recriado sem volume, o bucket e o state somem. Nesse caso, repita o passo 1 (apague antes `bootstrap/terraform.tfstate*`) e o passo 2. O destroy segue a ordem inversa: Lambda, depois banco, depois este repositório.
+Se o container do LocalStack for recriado sem volume, o bucket e o state somem. Nesse caso, repita os passos 1 e 2.
+
+### AWS Academy
+
+Com as [credenciais do lab](#provedor) configuradas:
+
+1. **Bootstrap** (uma vez por conta), no workspace `aws`:
+
+   ```bash
+   terraform -chdir=bootstrap init
+   terraform -chdir=bootstrap workspace select -or-create aws
+   terraform -chdir=bootstrap apply -var="cloud_provider=aws"
+   terraform -chdir=bootstrap output -raw state_bucket_name
+   ```
+
+2. **Backend:** copie `backend/aws.s3.tfbackend.example` para `backend/aws.s3.tfbackend`, troque o valor de `bucket` pelo output do passo 1 e rode:
+
+   ```bash
+   terraform init -reconfigure -backend-config=backend/aws.s3.tfbackend
+   ```
+
+3. **Rede e cluster:** ative o cenário AWS no `terraform.tfvars` e rode `terraform plan` e `terraform apply`. Os ajustes de rede e EKS para a AWS real são da INFRA-9.
+
+Nos dois provedores, o destroy segue a ordem inversa: Lambda, depois banco, depois este repositório. O bucket do state fica de fora.
+
+## Bucket do state
+
+| | LocalStack | AWS Academy |
+|---|---|---|
+| Nome | `oficina-tfstate-local` | `oficina-tfstate-<account_id>` |
+| Workspace do `bootstrap/` | `default` | `aws` |
+
+O bucket tem versionamento, criptografia SSE-S3 e bloqueio de acesso público.
+
+> **O bucket da AWS não é destruído entre sessões do lab, porque o state mora lá.** Destrua a rede, o cluster, o banco e a Lambda ao fim da demo, mas nunca o bucket: sem o state, o Terraform perde o controle do que criou. O `prevent_destroy` recusa um `destroy` do `bootstrap/`. Só é preciso refazer o bootstrap em uma conta nova ou depois de um reset do lab.
+
+**Um workspace por provedor:** o state do `bootstrap/` é local, e o workspace separa o de cada provedor. O `plan` falha se o workspace não combinar com `cloud_provider`. Os workspaces valem só para o `bootstrap/`: na raiz, o bucket já separa os states.
+
+**Uso nos outros repositórios:** o output `state_bucket_name` é o valor de `bucket` no `backend/aws.s3.tfbackend` de cada repositório. No banco, ele também vai na variável `network_state_bucket`. Todos usam o mesmo bucket, cada um com sua key:
+
+| Repositório | Key |
+|---|---|
+| Este | `infra-k8s/terraform.tfstate` |
+| `SOAT-Oficina-Infra-DB` | `infra-db/terraform.tfstate` |
+| `SOAT-Oficina-Lambda-Auth` | `lambda-auth/terraform.tfstate` (proposta, a confirmar na LAMBDA-9) |
+
+O nome do bucket contém o ID da conta. Não o coloque em arquivos versionados, PRs ou issues.
+
+**State do bootstrap perdido:** ele fica só na máquina de quem o aplicou. Se ele sumir, ou se outra pessoa precisar dele, importe o bucket existente no workspace `aws` em vez de recriá-lo:
+
+```bash
+export TF_VAR_cloud_provider=aws   # PowerShell: $env:TF_VAR_cloud_provider = "aws"
+terraform -chdir=bootstrap workspace select -or-create aws
+terraform -chdir=bootstrap import aws_s3_bucket.state <bucket>
+terraform -chdir=bootstrap import aws_s3_bucket_versioning.state <bucket>
+terraform -chdir=bootstrap import aws_s3_bucket_server_side_encryption_configuration.state <bucket>
+terraform -chdir=bootstrap import aws_s3_bucket_public_access_block.state <bucket>
+```
+
+Depois, remova a variável de ambiente.
 
 ## Validação
 
@@ -87,6 +147,18 @@ terraform -chdir=bootstrap init -backend=false && terraform -chdir=bootstrap val
 ```
 
 Se a pasta já estiver inicializada com o backend, use um `TF_DATA_DIR` temporário para o `init -backend=false`.
+
+Testes offline do `bootstrap/`, sem credenciais nem rede. Cada arquivo roda no workspace do seu provedor:
+
+```powershell
+cd bootstrap
+terraform test "-filter=tests\localstack.tftest.hcl"
+$env:TF_WORKSPACE = "aws"
+terraform test "-filter=tests\aws.tftest.hcl"
+Remove-Item Env:TF_WORKSPACE
+```
+
+No Linux, use `/` no `-filter`. Confira se o número de testes é maior que zero: com um caminho que não existe, o comando termina com `Success! 0 passed`.
 
 ## Contrato de outputs
 

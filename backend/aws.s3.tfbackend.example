@@ -1,0 +1,7 @@
+# Copie para backend/aws.s3.tfbackend (não versionado) e informe o bucket: output state_bucket_name do bootstrap/.
+# As credenciais vêm do Learner Lab: variáveis AWS_* ou ~/.aws/credentials.
+# terraform init -backend-config=backend/aws.s3.tfbackend
+bucket       = "oficina-tfstate-<account_id>"
+key          = "infra-k8s/terraform.tfstate"
+region       = "us-east-1"
+use_lockfile = true
